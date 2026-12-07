@@ -110,7 +110,9 @@
 
                 <label>Nota da AV1 da 4ª Unidade <span style="font-weight:normal; color:#6b7280;">(opcional)</span></label>
                 <input type="text" id="av1" placeholder="Ex: 6.5 ou 6,5">
-                <p style="margin:-10px 0 15px 0; font-size:12px; color:#6b7280;">Média da 4ª unidade = (AV1 + AV2) ÷ 2</p>
+                <label>Nota da AV2 da 4ª Unidade <span style="font-weight:normal; color:#6b7280;">(opcional, precisa da AV1)</span></label>
+                <input type="text" id="av2" placeholder="Ex: 5.0 ou 5,0">
+                <p style="margin:-10px 0 15px 0; font-size:12px; color:#6b7280;">Média da 4ª unidade = (AV1 + AV2) ÷ 2 &nbsp;|&nbsp; Média do 2º semestre = (3ª Und + 4ª Und) ÷ 2</p>
 
                 <button type="submit" class="btn-blue">Calcular Nota</button>
             </form>
@@ -156,6 +158,10 @@
             return Math.ceil(Math.round(n * 1e6) / 1e5) / 10;
         }
 
+        function arredondar2(n) {
+            return Math.round(n * 100) / 100;
+        }
+
         function fmt(n) {
             return n.toString().replace('.', ',');
         }
@@ -186,6 +192,20 @@
                     let corAv2 = item.av2 > 10 ? 'color: #ef4444;' : 'color: #2563eb;';
                     linhaAv = `<p style="margin-top:5px;">AV1: <b>${fmt(item.av1)}</b> | Precisa na AV2: <strong style="${corAv2}">${textoAv2}</strong></p>`;
                 }
+                if (item.situacao) {
+                    const s = item.situacao;
+                    classeBorda = s.tipo === 'aprovado' ? 'item-aprovado' : 'item-recuperacao';
+                    textoNota = fmt(item.media4Real);
+                    corTextoNota = 'color: #2563eb;';
+                    linhaAv = `<p style="margin-top:5px;">AV1: <b>${fmt(item.av1)}</b> | AV2: <b>${fmt(item.av2Real)}</b> | Semestre 2: <b>${fmt(s.semestre2)}</b></p>`;
+                    if (s.tipo === 'semestral') {
+                        linhaAv += `<p style="margin-top:5px;">Recuperação semestral: precisa de <strong style="color:#ef4444;">${fmt(s.necessaria)}</strong></p>`;
+                    } else if (s.tipo === 'final') {
+                        linhaAv += `<p style="margin-top:5px;">Recuperação final: precisa de <strong style="color:#ef4444;">${fmt(s.necessaria)}</strong></p>`;
+                    } else {
+                        linhaAv += `<p style="margin-top:5px;"><strong style="color:#16a34a;">Aprovado</strong> (média anual ${fmt(s.mediaAnual)})</p>`;
+                    }
+                }
                 
                 const card = document.createElement('div');
                 card.className = `boletim-item ${classeBorda}`;
@@ -193,7 +213,7 @@
                     <div class="boletim-info">
                         <h3>${item.materia}</h3>
                         <p>Semestre 1: <b>${fmt(item.semestre)}</b> | 3ª Und: <b>${fmt(item.nota3)}</b></p>
-                        <p style="margin-top:5px;">Precisa de média na 4ª: <strong style="${corTextoNota}">${textoNota}</strong></p>
+                        <p style="margin-top:5px;">${item.situacao ? 'Média da 4ª' : 'Precisa de média na 4ª'}: <strong style="${corTextoNota}">${textoNota}</strong></p>
                         ${linhaAv}
                     </div>
                     <button onclick="deletarMateria(${index})" class="btn-excluir" title="Excluir">🗑️</button>
@@ -217,6 +237,7 @@
             const valSemestre = document.getElementById('mediaSemestre').value;
             const valNota3 = document.getElementById('nota3').value;
             const valAv1 = document.getElementById('av1').value.trim();
+            const valAv2 = document.getElementById('av2').value.trim();
 
             const mediaSem = formatarNumero(valSemestre);
             const nota3 = formatarNumero(valNota3);
@@ -233,6 +254,60 @@
                     alert("A nota da AV1 deve ser um número entre 0 e 10.");
                     return;
                 }
+            }
+
+            let av2Real = null;
+            if (valAv2 !== '') {
+                if (av1 === null) {
+                    alert("Para usar a nota da AV2, informe também a nota da AV1.");
+                    return;
+                }
+                av2Real = formatarNumero(valAv2);
+                if (isNaN(av2Real) || av2Real < 0 || av2Real > 10) {
+                    alert("A nota da AV2 deve ser um número entre 0 e 10.");
+                    return;
+                }
+            }
+
+            // Com AV1 e AV2 informadas: calcula a média do 2º semestre e a situação
+            if (av2Real !== null) {
+                const media4Real = arredondar2((av1 + av2Real) / 2);
+                const semestre2 = arredondar2((nota3 + media4Real) / 2);
+                const mediaAnual = arredondar2((mediaSem + semestre2) / 2);
+                let situacao;
+                let html;
+
+                resultadoBox.style.display = 'block';
+                resultadoBox.className = '';
+                resultadoMateria.textContent = materia;
+
+                const info = `<br><span style="font-size:14px;">Média da 4ª unidade: <b>${fmt(media4Real)}</b> | Média do 2º semestre: <b>${fmt(semestre2)}</b> | Média anual: <b>${fmt(mediaAnual)}</b></span>`;
+
+                if (mediaAnual >= 7) {
+                    situacao = { tipo: 'aprovado', semestre2, mediaAnual };
+                    resultadoBox.classList.add('res-aprovado');
+                    html = `<strong>Aprovado!</strong><br>Sua média anual é ${fmt(mediaAnual)}.`;
+                } else if (semestre2 < 7) {
+                    // Recuperação semestral: média do 2º semestre + nota da recuperação = 14
+                    const necessaria = arredondarParaCima(14 - semestre2);
+                    situacao = { tipo: 'semestral', semestre2, mediaAnual, necessaria };
+                    resultadoBox.classList.add(necessaria > 10 ? 'res-recuperacao' : 'res-atencao');
+                    html = `<strong>Recuperação semestral!</strong><br>Sua média do 2º semestre ficou abaixo de 7.<br>Você precisa tirar <strong>${fmt(necessaria)}</strong> na recuperação semestral (para a soma dar 14).`;
+                } else {
+                    // Direto na recuperação final: média anual + nota da recuperação final = 10
+                    const necessaria = arredondarParaCima(10 - mediaAnual);
+                    situacao = { tipo: 'final', semestre2, mediaAnual, necessaria };
+                    resultadoBox.classList.add(necessaria > 10 ? 'res-recuperacao' : 'res-atencao');
+                    html = `<strong>Direto na recuperação final!</strong><br>Sua média do 2º semestre foi 7 ou mais, mas a média anual ficou abaixo de 7.<br>Você precisa tirar <strong>${fmt(necessaria)}</strong> na recuperação final (para a soma dar 10).`;
+                }
+
+                resultadoTexto.innerHTML = html + info;
+                btnSalvar.style.display = 'block';
+                dadosAtuais = {
+                    materia, semestre: mediaSem, nota3, nota4: media4Real, media4Real,
+                    av1, av2: null, av2Real, situacao
+                };
+                return;
             }
 
             const media_alvo = 7;
