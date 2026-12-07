@@ -112,7 +112,10 @@
                 <input type="text" id="av1" placeholder="Ex: 6.5 ou 6,5">
                 <label>Nota da AV2 da 4ª Unidade <span style="font-weight:normal; color:#6b7280;">(opcional, precisa da AV1)</span></label>
                 <input type="text" id="av2" placeholder="Ex: 5.0 ou 5,0">
-                <p style="margin:-10px 0 15px 0; font-size:12px; color:#6b7280;">Média da 4ª unidade = (AV1 + AV2) ÷ 2 &nbsp;|&nbsp; Média do 2º semestre = (3ª Und + 4ª Und) ÷ 2</p>
+                <label>Ponto extra na média da 4ª Unidade <span style="font-weight:normal; color:#6b7280;">(opcional)</span></label>
+                <input type="text" id="pontoExtra" placeholder="Ex: 0.5 ou 0,5">
+
+                <p style="margin:-10px 0 15px 0; font-size:12px; color:#6b7280;">Média da 4ª unidade = (AV1 + AV2) ÷ 2 + ponto extra (máx. 10) &nbsp;|&nbsp; Média do 2º semestre = (3ª Und + 4ª Und) ÷ 2</p>
 
                 <button type="submit" class="btn-blue">Calcular Nota</button>
             </form>
@@ -212,7 +215,7 @@
                 card.innerHTML = `
                     <div class="boletim-info">
                         <h3>${item.materia}</h3>
-                        <p>Semestre 1: <b>${fmt(item.semestre)}</b> | 3ª Und: <b>${fmt(item.nota3)}</b></p>
+                        <p>Semestre 1: <b>${fmt(item.semestre)}</b> | 3ª Und: <b>${fmt(item.nota3)}</b>${item.extra > 0 ? ` | Ponto extra: <b>+${fmt(item.extra)}</b>` : ''}</p>
                         <p style="margin-top:5px;">${item.situacao ? 'Média da 4ª' : 'Precisa de média na 4ª'}: <strong style="${corTextoNota}">${textoNota}</strong></p>
                         ${linhaAv}
                     </div>
@@ -238,6 +241,7 @@
             const valNota3 = document.getElementById('nota3').value;
             const valAv1 = document.getElementById('av1').value.trim();
             const valAv2 = document.getElementById('av2').value.trim();
+            const valExtra = document.getElementById('pontoExtra').value.trim();
 
             const mediaSem = formatarNumero(valSemestre);
             const nota3 = formatarNumero(valNota3);
@@ -256,6 +260,16 @@
                 }
             }
 
+            let extra = 0;
+            if (valExtra !== '') {
+                extra = formatarNumero(valExtra);
+                if (isNaN(extra) || extra < 0 || extra > 10) {
+                    alert("O ponto extra deve ser um número entre 0 e 10.");
+                    return;
+                }
+            }
+            const infoExtra = extra > 0 ? ` | Ponto extra: <b>+${fmt(extra)}</b>` : '';
+
             let av2Real = null;
             if (valAv2 !== '') {
                 if (av1 === null) {
@@ -271,7 +285,7 @@
 
             // Com AV1 e AV2 informadas: calcula a média do 2º semestre e a situação
             if (av2Real !== null) {
-                const media4Real = arredondar2((av1 + av2Real) / 2);
+                const media4Real = Math.min(10, arredondar2((av1 + av2Real) / 2 + extra));
                 const semestre2 = arredondar2((nota3 + media4Real) / 2);
                 const mediaAnual = arredondar2((mediaSem + semestre2) / 2);
                 let situacao;
@@ -281,7 +295,7 @@
                 resultadoBox.className = '';
                 resultadoMateria.textContent = materia;
 
-                const info = `<br><span style="font-size:14px;">Média da 4ª unidade: <b>${fmt(media4Real)}</b> | Média do 2º semestre: <b>${fmt(semestre2)}</b> | Média anual: <b>${fmt(mediaAnual)}</b></span>`;
+                const info = `<br><span style="font-size:14px;">Média da 4ª unidade: <b>${fmt(media4Real)}</b> | Média do 2º semestre: <b>${fmt(semestre2)}</b> | Média anual: <b>${fmt(mediaAnual)}</b>${infoExtra}</span>`;
 
                 if (mediaAnual >= 7) {
                     situacao = { tipo: 'aprovado', semestre2, mediaAnual };
@@ -305,7 +319,7 @@
                 btnSalvar.style.display = 'block';
                 dadosAtuais = {
                     materia, semestre: mediaSem, nota3, nota4: media4Real, media4Real,
-                    av1, av2: null, av2Real, situacao
+                    av1, av2: null, av2Real, situacao, extra
                 };
                 return;
             }
@@ -313,7 +327,8 @@
             const media_alvo = 7;
             const pontos_totais = media_alvo * 4;
             const pontos_acumulados = (mediaSem * 2) + nota3;
-            let nota4 = pontos_totais - pontos_acumulados;
+            // O ponto extra é somado à média da 4ª, então diminui o que falta tirar nas avaliações
+            let nota4 = pontos_totais - pontos_acumulados - extra;
             
             // Arredonda PARA CIMA em 1 casa decimal (arredondar para baixo daria uma nota insuficiente)
             nota4 = arredondarParaCima(nota4);
@@ -321,7 +336,7 @@
             // Se a AV1 foi informada: média 4ª = (AV1 + AV2) / 2  =>  AV2 = 2 * média 4ª - AV1
             let av2 = null;
             if (av1 !== null) {
-                av2 = arredondarParaCima(2 * (pontos_totais - pontos_acumulados) - av1);
+                av2 = arredondarParaCima(2 * (pontos_totais - pontos_acumulados - extra) - av1);
             }
 
             resultadoBox.style.display = 'block';
@@ -329,7 +344,7 @@
             resultadoMateria.textContent = materia;
 
             if (av2 !== null) {
-                const info = `<br><span style="font-size:14px;">Média necessária na 4ª unidade: <b>${nota4 > 0 ? fmt(nota4) : '0'}</b> | AV1: <b>${fmt(av1)}</b></span>`;
+                const info = `<br><span style="font-size:14px;">Média necessária na 4ª unidade: <b>${nota4 > 0 ? fmt(nota4) : '0'}</b> | AV1: <b>${fmt(av1)}</b>${infoExtra}</span>`;
                 if (av2 <= 0) {
                     resultadoBox.classList.add('res-aprovado');
                     resultadoTexto.innerHTML = `<strong>Aprovado!</strong><br>Com a AV1 você já tem pontos suficientes.` + info;
@@ -342,13 +357,13 @@
                 }
             } else if (nota4 <= 0) {
                 resultadoBox.classList.add('res-aprovado');
-                resultadoTexto.innerHTML = `<strong>Aprovado!</strong><br>Você já tem pontos suficientes.`;
+                resultadoTexto.innerHTML = `<strong>Aprovado!</strong><br>Você já tem pontos suficientes.` + (extra > 0 ? `<br><span style="font-size:14px;">Ponto extra: <b>+${fmt(extra)}</b></span>` : '');
             } else if (nota4 > 10) {
                 resultadoBox.classList.add('res-recuperacao');
-                resultadoTexto.innerHTML = `Situação difícil!<br>Você precisa de <strong>${fmt(nota4)}</strong>.`;
+                resultadoTexto.innerHTML = `Situação difícil!<br>Você precisa de <strong>${fmt(nota4)}</strong>.` + (extra > 0 ? `<br><span style="font-size:14px;">Já contando o ponto extra de <b>+${fmt(extra)}</b></span>` : '');
             } else {
                 resultadoBox.classList.add('res-atencao');
-                resultadoTexto.innerHTML = `Você precisa tirar <strong>${fmt(nota4)}</strong> na 4ª unidade.`;
+                resultadoTexto.innerHTML = `Você precisa tirar <strong>${fmt(nota4)}</strong> na 4ª unidade.` + (extra > 0 ? `<br><span style="font-size:14px;">Já contando o ponto extra de <b>+${fmt(extra)}</b></span>` : '');
             }
 
             btnSalvar.style.display = 'block';
@@ -360,6 +375,7 @@
                 nota3: nota3,
                 nota4: nota4,
                 av1: av1,
+                extra: extra,
                 av2: av2
             };
         });
